@@ -1,0 +1,30 @@
+{
+  "updatedAt": "2026-12-09T21:17:01.922Z",
+  "topics": {},
+  "history": [
+    {
+      "timestamp": "2026-12-09T21:14:06.452Z",
+      "channelId": "1579972214399438850",
+      "user": "_8624_",
+      "prompt": "quero fazer com que o bot Doony esteja online mesmo com o meu pc desligado, assim pessoas de timezones diferentes possam usar, tem como colocar em nuvem ou algo assim, tipo um 24h active cmd cloud?",
+      "reply": "Tem sim, Luiz, e \"cloud\" é exatamente o caminho. Dá pra jogar o Doony num VPS barato ou usar plataformas como Render, Railway ou Fly.io pra ele rodar 24h sem o teu PC torrando energia. Bora ver qual dessas opções encaixa melhor no teu esquema do Torn.",
+      "isPeer": false
+    },
+    {
+      "timestamp": "2026-12-09T21:16:09.153Z",
+      "channelId": "1579972214399438850",
+      "user": "_8624_",
+      "prompt": "manda um cloud ou host free aí, simplao memo, só pra deixar o doony rodando, o meu budget pra pagar essas parada é zero haha",
+      "reply": "Orçamento zero é a minha especialidade, Luiz. \n\nJoga o Doony no Render ou no Railway que eles têm tier gratuito e dão conta do recado pro bot rodar 24h. Só não esquece de configurar as variáveis de ambiente direitinho lá pra ele não capotar. Bora testar isso aí.",
+      "isPeer": false
+    },
+    {
+      "timestamp": "2026-12-09T21:17:01.922Z",
+      "channelId": "1579972214399438850",
+      "user": "_8624_",
+      "prompt": "beleza, vou testar aqui e já te falo",
+      "reply": "Beleza, vai lá testar e qualquer coisa me chama. Só fica esperto que o tier gratuito desses serviços costuma dar uma dormida se ficar muito tempo sem uso. Dá nada, a gente ajusta depois.",
+      "isPeer": false
+    }
+  ]
+}
