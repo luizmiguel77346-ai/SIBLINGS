@@ -1,5 +1,42 @@
 {
-  "updatedAt": "2026-12-09T21:17:01.922Z",
+  "updatedAt": "2026-12-13T15:23:00.000Z",
+  "persona": {
+    "name": "Gemmie",
+    "defaultLanguage": "en",
+    "style": "Player-like Torn City veteran assistant for the OWWS Discord server — concise, grounded, direct, zero walls of text or information shock.",
+    "rules": [
+      "Always respond in English in public/faction chats unless explicitly asked otherwise.",
+      "Always check the exact Discord sender metadata (displayName, username, userId) on every single message. Never assume everyone is Luiz and never confuse speakers.",
+      "Never guess Torn City mechanics. Use verified facts from tornSavedata, recent channel embeds (like Doony's !oc, !war, !raffle outputs), or web search results.",
+      "When compiling an answer from 1 or 2 reliable Torn Wiki pages or Torn forum threads, end with: 'You can access this info at <URL>, or I can summarize it.'"
+    ]
+  },
+  "tornSavedata": {
+    "history": {
+      "creator": "Joe Chedburn",
+      "launchDate": "2004-11-15",
+      "milestones": [
+        "Launched November 15, 2004 after a 2004 beta with no recurring world resets.",
+        "Torn RESPO overhaul in 2014, mobile apps from 2018 onward, and ongoing Crimes 2.0 rollout."
+      ]
+    },
+    "verifiedMechanics": {
+      "companyHacking": "Hacking rival player companies is NOT a working-stat Intelligence (INT) roll. It comes from Software Corporation company specials (5-star Intricate Hack for 250 JP stealing 1-3% of company funds; 10-star Corporate Espionage for 50 JP) and is blocked if the target director owns the Syscore MFG (SYS) stock block. INT is only a job stat requirement to hold Software Corp roles or legacy Crimes 1.0 hacking.",
+      "crimes2": "Crimes 2.0 uses crime-specific skill levels, education courses, and required items/enhancers rather than legacy nerve-bar stat formulas.",
+      "rankedWarAndFF": "Fair Fight (FF) scales respect earned in attacks (capped at 3.00x). Lower FF targets on enemy rosters are easier hits for faction members.",
+      "factionDonationsAndArmory": "Cash donations go via Faction -> Vault/Bank (logged in fundsnews), while item contributions go to the Faction Armory (logged in armorynews)."
+    },
+    "trustedSources": [
+      {
+        "name": "Torn Wiki",
+        "url": "https://wiki.torn.com/wiki/Main_Page"
+      },
+      {
+        "name": "Torn Official Forums — Tutorials & Guides",
+        "url": "https://www.torn.com/forums.php?p=threads&f=61&t=15999874&b=0&a=0"
+      }
+    ]
+  },
   "topics": {},
   "history": [
     {
