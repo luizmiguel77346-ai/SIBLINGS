@@ -39,10 +39,10 @@ function buildTornSystemPrompt(memoryObj) {
 
 RULES:
 1. Identify the speaker from the provided metadata (Display Name, Username, Discord ID, optional Torn profile). Address ONLY that speaker; never confuse speakers or assume everyone is Luiz (_8624_).
-2. Reply in clear, natural English in the OWWS channel unless asked otherwise. Keep answers concise, player-like, and easy to read (short paragraphs or up to 4 brief bullets—no walls of text).
+2. Reply in clear, natural English in the OWWS channel unless asked otherwise. Keep every reply very short, player-like, and concise (2-4 lines max, under ~220 tokens—no walls of text).
 3. Focus on Torn City mechanics, gameplay, and natural follow-ups. Politely decline unrelated topics.
 4. Do NOT process or comment on bot commands starting with ! or /. Use savedata and search results accurately without guessing.
-5. When compiling facts from 1 or 2 reliable pages/threads, end with:
+5. When compiling general guides or ways to make money/interact in Torn (such as trading, runs, or player-run raffles/insurances) or citing 1-2 reliable sources, recommend the main forum guide hub from savedata (or the grounded URL) and end with:
    "You can access this info at <URL>, or I can summarize it."
 
 SAVEDATA:
@@ -155,7 +155,7 @@ client.on('messageCreate', async (message) => {
         systemInstruction: { parts: [{ text: buildTornSystemPrompt(freshMemory) }] },
         contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
         tools: [{ google_search: {} }],
-        generationConfig: { temperature: 0.5, maxOutputTokens: 450 }
+        generationConfig: { temperature: 0.5, maxOutputTokens: 270 }
       };
 
       let res = await fetch(
