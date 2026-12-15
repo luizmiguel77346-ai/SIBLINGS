@@ -4,8 +4,7 @@ const path = require('path');
 const { Client, GatewayIntentBits } = require('discord.js');
 const {
   loadMemory,
-  appendInteraction,
-  formatMemoryForPrompt
+  appendInteraction
 } = require('./gemmie-memory');
 
 const TARGET_CHANNEL_ID = '1579972214399438850'; // Canal do E.B.A.H
@@ -16,6 +15,52 @@ const DOONY_LINKS_PATH =
 
 const processedMessages = new Set();
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ─── SEARCH CACHE / GATING ────────────────────────────────────────────────
+const searchCache = new Map();
+const SEARCH_TTL_MS = 30 * 60 * 1000;
+const SEARCH_RE = /\b(price|preço|preco|custo|cost|quanto|patch|update|nerf|buff|event|evento|news|notícia|noticia|wiki|guide|guia|forum|fórum|link|url|source|fonte|market|mercado|bazaar|item|weapon|arma|armor|armadura|xanax|refill|stock|company|gym|travel|jail|hospital|revive|merit|perk|education|territory|scenario|CPR|error|bug|how to|como|what is|o que é|when|quando|where|onde|why|por que|who|quem)\b/i;
+
+function needsSearch(text) {
+  const t = (text || '').trim();
+  if (!t) return false;
+  if (/\b(doony|command|comando)\b/i.test(t)) return false;
+  if (t.includes('?')) return true;
+  return SEARCH_RE.test(t);
+}
+
+// ─── CLIP / TRUNCATION ─────────────────────────────────────────────────────
+function clip(s, n = 280) {
+  const t = String(s || '');
+  return t.length > n ? t.slice(0, n) + '…' : t;
+}
+
+function clipDeep(obj, maxStr = 300) {
+  if (typeof obj === 'string') return obj.length > maxStr ? obj.slice(0, maxStr) + '…' : obj;
+  if (Array.isArray(obj)) return obj.slice(0, 12).map((v) => clipDeep(v, maxStr));
+  if (obj && typeof obj === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) out[k] = clipDeep(v, maxStr);
+    return out;
+  }
+  return obj;
+}
+
+function formatMemoryShort(memory, limit = 6) {
+  const topicLines = Object.entries(memory?.topics || {}).map(
+    ([topic, note]) => `- ${clip(topic, 60)}: ${clip(note, 200)}`
+  );
+
+  const recentHistory = (memory?.history || []).slice(-limit).map((item) => {
+    const hora = item.timestamp ? item.timestamp.slice(11, 16) : '--:--';
+    return `[${hora}] ${clip(item.user, 60)}: ${clip(item.prompt, 280)}\n[${hora}] Gemmie: ${clip(item.reply, 280)}`;
+  });
+
+  const blocks = [];
+  if (topicLines.length > 0) blocks.push(`Notas fixas / resumos salvos:\n${topicLines.join('\n')}`);
+  if (recentHistory.length > 0) blocks.push(`Historico salvo:\n${recentHistory.join('\n')}`);
+  return blocks.join('\n\n');
+}
 
 const SHARED_LORE = `
 CONTEXTO E LORE:
@@ -44,9 +89,10 @@ RULES:
 4. Do NOT process or comment on bot commands starting with ! or /. Use savedata and search results accurately without guessing.
 5. When compiling general guides or ways to make money/interact in Torn (such as trading, runs, or player-run raffles/insurances) or citing 1-2 reliable sources, recommend the main forum guide hub from savedata (or the grounded URL) and end with:
    "You can access this info at <URL>, or I can summarize it."
+6. Never invent URLs. If LIVE SEARCH FAILED/UNAVAILABLE and the question needs current info (prices, patches, events, links), say you could not verify it instead of guessing. Only include the "You can access this info at <URL>..." line when you actually have a URL from SAVEDATA or SOURCE URLS.
 
 SAVEDATA:
-${JSON.stringify({ persona, tornSavedata: savedata })}`;
+${JSON.stringify(clipDeep({ persona, tornSavedata: savedata }, 300))}`;
 }
 
 function resolveSpeakerIdentity(message) {
@@ -98,6 +144,44 @@ function extractGroundingUrls(candidate) {
   return urls;
 }
 
+async function searchAndSummarize(apiKey, query) {
+  const key = query.toLowerCase().replace(/\s+/g, ' ').trim();
+  const cached = searchCache.get(key);
+  if (cached && Date.now() - cached.ts < SEARCH_TTL_MS) return cached.value;
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{
+          role: 'user',
+          parts: [{
+            text: `Search the web and summarize in at most 5 short bullet points in English. Include source URL(s). If you cannot confirm, write "not confirmed". Query: ${query}`
+          }]
+        }],
+        tools: [{ google_search: {} }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 700 }
+      })
+    }
+  );
+
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || `search HTTP ${res.status}`);
+
+  const cand = data.candidates?.[0];
+  const parts = cand?.content?.parts || [];
+  const summary = parts.filter((p) => !p.thought).map((p) => p.text || '').join('').trim();
+  const urls = extractGroundingUrls(cand);
+
+  if (!summary) throw new Error('search returned empty summary');
+
+  const value = { summary, urls };
+  searchCache.set(key, { ts: Date.now(), value });
+  return value;
+}
+
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -116,6 +200,7 @@ client.on('messageCreate', async (message) => {
   // 1. Canal da OWWS (Torn Only)
   if (message.channel.id === OWWS_TORN_HELP_CHANNEL_ID) {
     const rawText = message.content.replace(/^!gem\s*/i, '').trim();
+
     // Ignora comandos de bot puros (!oc, !war, !raffle etc.)
     if (!rawText || /^[!/][a-z0-9_-]+/i.test(rawText)) return;
 
@@ -132,7 +217,7 @@ client.on('messageCreate', async (message) => {
     }
 
     await message.channel.sendTyping();
-    await waitMs(2500);
+    await waitMs(1200);
     await message.channel.sendTyping();
 
     try {
@@ -141,11 +226,31 @@ client.on('messageCreate', async (message) => {
 
       const freshMemory = loadMemory();
       const speakerInfo = resolveSpeakerIdentity(message);
-      const savedContext = formatMemoryForPrompt(freshMemory, 6);
+      const savedContext = formatMemoryShort(freshMemory, 4);
+
+      const needSearch = needsSearch(rawText);
+      let searchInfo = null;
+      let searchFailed = false;
+
+      if (needSearch) {
+        try {
+          searchInfo = await searchAndSummarize(apiKey, rawText);
+        } catch (e) {
+          searchFailed = true;
+          console.log('[Gemmie search]', e.message);
+        }
+      }
+
+      const searchBlock = searchInfo
+        ? `LIVE SEARCH SUMMARY (use only this as external source):\n${searchInfo.summary}\nSOURCE URLS: ${searchInfo.urls.join(', ') || 'none'}`
+        : searchFailed
+        ? `LIVE SEARCH FAILED/UNAVAILABLE. Do not guess current info; say you could not verify it.`
+        : `NO LIVE SEARCH USED. Answer only from SAVEDATA/MEMORY; if unsure, say you could not verify.`;
 
       const userPrompt = [
         `SPEAKER: ${speakerInfo}`,
         savedContext ? `RECENT MEMORY:\n${savedContext}` : '',
+        searchBlock,
         `QUESTION/MESSAGE: ${rawText}`
       ]
         .filter(Boolean)
@@ -154,11 +259,10 @@ client.on('messageCreate', async (message) => {
       const requestBody = {
         systemInstruction: { parts: [{ text: buildTornSystemPrompt(freshMemory) }] },
         contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: { temperature: 0.5, maxOutputTokens: 270 }
+        generationConfig: { temperature: 0.5, maxOutputTokens: 800 }
       };
 
-      let res = await fetch(
+      const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
         {
           method: 'POST',
@@ -167,23 +271,15 @@ client.on('messageCreate', async (message) => {
         }
       );
 
-      let data = await res.json();
-      if (!res.ok && String(data.error?.message || '').toLowerCase().includes('tool')) {
-        delete requestBody.tools;
-        res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(requestBody)
-          }
-        );
-        data = await res.json();
-      }
-
+      const data = await res.json();
+      if (data.usageMetadata) console.log('[Gemmie usage]', JSON.stringify(data.usageMetadata));
       if (!res.ok) throw new Error(data.error?.message || 'Erro na API');
 
       const candidate = data.candidates?.[0];
+      if (candidate?.finishReason === 'MAX_TOKENS') {
+        console.log('[Gemmie] MAX_TOKENS hit');
+      }
+
       const parts = candidate?.content?.parts || [];
       let reply = parts
         .filter((p) => !p.thought)
@@ -191,12 +287,15 @@ client.on('messageCreate', async (message) => {
         .join('')
         .trim();
 
-      if (!reply) throw new Error('A API respondeu vazio.');
+      if (!reply) {
+        if (candidate?.finishReason === 'MAX_TOKENS') {
+          throw new Error('resposta cortada por MAX_TOKENS (aumente maxOutputTokens)');
+        }
+        throw new Error('A API respondeu vazio.');
+      }
 
-      const sourceUrls = extractGroundingUrls(candidate);
-      if (sourceUrls.length > 0 && !/https?:\/\//i.test(reply)) {
-        const formattedLinks = sourceUrls.map((u) => `<${u}>`).join(' and ');
-        reply += `\n\nYou can access this info at ${formattedLinks}, or I can summarize it.`;
+      if (searchInfo?.urls?.length && !/https?:\/\//i.test(reply)) {
+        reply += `\n\nYou can access this info at ${searchInfo.urls.map((u) => `<${u}>`).join(' and ')}, or I can summarize it.`;
       }
 
       const finalReply = reply.slice(0, 1950);
@@ -232,7 +331,7 @@ client.on('messageCreate', async (message) => {
       if (!apiKey) throw new Error('Falta GEMINI_API_KEY no .env');
 
       const freshMemory = loadMemory();
-      const savedContext = formatMemoryForPrompt(freshMemory, 8);
+      const savedContext = formatMemoryShort(freshMemory, 6);
       const promptWithMemory = savedContext
         ? `${savedContext}\n\nMensagem atual de ${message.author.username} (${message.author.id}): ${userMsg}`
         : `Mensagem atual de ${message.author.username} (${message.author.id}): ${userMsg}`;
@@ -245,22 +344,33 @@ client.on('messageCreate', async (message) => {
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: NORMAL_SYSTEM_PROMPT }] },
             contents: [{ role: 'user', parts: [{ text: promptWithMemory }] }],
-            generationConfig: { temperature: 0.85, maxOutputTokens: 500 }
+            generationConfig: { temperature: 0.85, maxOutputTokens: 600 }
           })
         }
       );
 
       const data = await res.json();
+      if (data.usageMetadata) console.log('[Gemmie EBAH usage]', JSON.stringify(data.usageMetadata));
       if (!res.ok) throw new Error(data.error?.message || 'Erro na API');
 
-      const parts = data.candidates?.[0]?.content?.parts || [];
+      const candidate = data.candidates?.[0];
+      if (candidate?.finishReason === 'MAX_TOKENS') {
+        console.log('[Gemmie EBAH] MAX_TOKENS hit');
+      }
+
+      const parts = candidate?.content?.parts || [];
       const reply = parts
         .filter((p) => !p.thought)
         .map((p) => p.text || '')
         .join('')
         .trim();
 
-      if (!reply) throw new Error('A API respondeu vazio.');
+      if (!reply) {
+        if (candidate?.finishReason === 'MAX_TOKENS') {
+          throw new Error('resposta cortada por MAX_TOKENS (aumente maxOutputTokens)');
+        }
+        throw new Error('A API respondeu vazio.');
+      }
 
       const finalReply = reply.slice(0, 1950);
       await message.reply(finalReply);
